@@ -124,3 +124,51 @@ def test_module_entrypoint_returns_batch_exit_code(application, monkeypatch, res
         runpy.run_module("src", run_name="__main__")
 
     assert result.value.code == (1 if unsuccessful else 0)
+
+
+def raw_http_error(response, status, body):
+    result = response(status)
+    result._content = body.encode()
+    return requests.HTTPError(response=result)
+
+
+def test_failure_log_includes_http_status_and_body_without_ids(application, monkeypatch, response, caplog):
+    monkeypatch.setattr(application.subprocess, "check_output",
+                        lambda command, **kwargs: FAILED_UNITS if isinstance(command, str) else "journal output")
+    monkeypatch.setattr(src.requests, "post", lambda *args, **kwargs: response(400, {"message": "Invalid Form Body"}))
+
+    assert application.main() == 1
+    assert 'Failure notification for first.service remains pending (HTTP 400: {"message": "Invalid Form Body"}).' in caplog.text
+    assert "test-token" not in caplog.text
+    assert "test-channel" not in caplog.text
+
+
+def test_recovery_log_includes_http_status_and_body(application, monkeypatch, response, caplog):
+    src.save_notified_ids(["first.service"])
+    monkeypatch.setattr(application.subprocess, "check_output", lambda *args, **kwargs: "")
+    monkeypatch.setattr(src.requests, "post", lambda *args, **kwargs: response(403, {"message": "Missing Access"}))
+
+    assert application.main() == 1
+    assert 'Recovery notification for first.service remains pending (HTTP 403: {"message": "Missing Access"}).' in caplog.text
+    assert "test-channel" not in caplog.text
+
+
+def test_describe_error_truncates_body_to_500_characters(application, response):
+    error = raw_http_error(response, 400, "a" * 600)
+
+    assert application._describe_error(error) == "HTTP 400: " + "a" * 500
+
+
+def test_describe_error_collapses_whitespace_to_a_single_line(application, response):
+    error = raw_http_error(response, 400, "line one\n\nline  two\r\n[fake] log line")
+
+    assert application._describe_error(error) == "HTTP 400: line one line two [fake] log line"
+
+
+@pytest.mark.parametrize("error", [
+    requests.ConnectionError("test-token test-channel"),
+    requests.exceptions.RetryError("test-token test-channel"),
+    requests.HTTPError("test-token test-channel"),
+])
+def test_describe_error_uses_type_name_without_http_response(application, error):
+    assert application._describe_error(error) == type(error).__name__

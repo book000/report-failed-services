@@ -3,8 +3,17 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+import requests
+
 from src import add_notified_id, config, get_ignore_services, load_notified_ids, logger, remove_notified_id, send_to_discord, state_lock
 from src.journal import redact_journal
+
+
+def _describe_error(error: Exception) -> str:
+    """Describe a failure for the log without the request URL, which contains the channel ID."""
+    if isinstance(error, requests.HTTPError) and error.response is not None:
+        return "HTTP {}: {}".format(error.response.status_code, " ".join(error.response.text.split())[:500])
+    return type(error).__name__
 
 
 def main() -> int:
@@ -72,7 +81,7 @@ def _run() -> int:
 
         except Exception as error:
             unsuccessful += 1
-            logger.error("Failure notification for %s remains pending (%s).", service_name, type(error).__name__)
+            logger.error("Failure notification for %s remains pending (%s).", service_name, _describe_error(error))
 
     for not_failed in not_faileds:
         print("not_failed", not_failed)
@@ -89,7 +98,7 @@ def _run() -> int:
 
         except Exception as error:
             unsuccessful += 1
-            logger.error("Recovery notification for %s remains pending (%s).", not_failed, type(error).__name__)
+            logger.error("Recovery notification for %s remains pending (%s).", not_failed, _describe_error(error))
 
     if unsuccessful:
         logger.error("%d service notification(s) remain unsuccessful.", unsuccessful)
