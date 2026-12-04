@@ -1,5 +1,6 @@
 import datetime
 import fcntl
+import glob
 import json
 import logging
 import math
@@ -7,8 +8,21 @@ import os
 import time
 import tempfile
 from contextlib import contextmanager
-from logging.handlers import TimedRotatingFileHandler
 import requests
+
+LOG_RETENTION_DAYS = 30
+
+
+def _prune_old_logs(today_file):
+    cutoff = time.time() - LOG_RETENTION_DAYS * 86400
+    for path in glob.glob("logs/????-??-??.log*"):
+        if path == today_file:
+            continue
+        try:
+            if os.path.isfile(path) and os.path.getmtime(path) < cutoff:
+                os.unlink(path)
+        except OSError:
+            continue
 
 
 def init_logger(child_name: str = None) -> logging.Logger:
@@ -21,15 +35,12 @@ def init_logger(child_name: str = None) -> logging.Logger:
     if not os.path.exists("logs/"):
         os.mkdir("logs/")
 
-    rotatedHandler = TimedRotatingFileHandler(
-        filename="logs/%s.log" % date_time,
-        encoding="UTF-8",
-        when="MIDNIGHT",
-        backupCount=30
-    )
-    rotatedHandler.setLevel(logging.INFO)
-    rotatedHandler.setFormatter(logging.Formatter('[%(asctime)s] [%(name)s/%(levelname)s]: %(message)s'))
-    _logger.addHandler(rotatedHandler)
+    log_file = "logs/%s.log" % date_time
+    _prune_old_logs(log_file)
+    fileHandler = logging.FileHandler(filename=log_file, encoding="UTF-8")
+    fileHandler.setLevel(logging.INFO)
+    fileHandler.setFormatter(logging.Formatter('[%(asctime)s] [%(name)s/%(levelname)s]: %(message)s'))
+    _logger.addHandler(fileHandler)
     streamHandler = logging.StreamHandler()
     streamHandler.setFormatter(logging.Formatter('[%(asctime)s] [%(name)s/%(levelname)s]: %(message)s'))
     _logger.addHandler(streamHandler)

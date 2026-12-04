@@ -41,7 +41,7 @@ CI (`.github/workflows/ci.yml`) runs the `flake8` command above on the latest Py
 - `JOURNAL_SERVICES`: defaults to `[]`; a JSON array of exact, case-sensitive unit names for `allowlist` mode, without wildcard matching. Invalid journal settings stop the run before notifications or state updates. Service names, descriptions, and hostnames are still sent when journal content is omitted.
 - `ignore_services.json` (optional): JSON array of service names to skip.
 - `notified_ids.json` (runtime): JSON array of service names already reported as failed. It prevents duplicate notifications and drives recovery notifications.
-- `logs/` (runtime): daily log files. Rotation cleanup (`backupCount`) runs only on rollover inside one process, which a short-lived run rarely reaches, so old files may accumulate.
+- `logs/` (runtime): daily log files named `YYYY-MM-DD.log`. Files older than 30 days are deleted when the logger is initialized.
 - `ignore_services.json`, `notified_ids.json` and `logs/` are relative to the working directory. `.env`, `logs/` and `notified_ids.json` are git-ignored.
 
 ## Conventions
